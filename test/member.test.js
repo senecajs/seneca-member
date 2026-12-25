@@ -1,22 +1,25 @@
-/* Copyright (c) 2018-2020 voxgig and other contributors, MIT License */
+/* Copyright (c) 2018-2026 voxgig and other contributors, MIT License */
 'use strict'
 
-// const Util = require('util')
-
-const Lab = require('@hapi/lab')
-const Code = require('@hapi/code')
-const lab = (exports.lab = Lab.script())
-const expect = Code.expect
+const { test } = require('node:test')
+const Assert = require('node:assert/strict')
 
 const PluginValidator = require('seneca-plugin-validator')
 const Seneca = require('seneca')
 const Plugin = require('..')
 
-lab.test('validate', PluginValidator(Plugin, module))
+test('plugin', PluginValidator(Plugin, module))
 
-lab.test('happy', async () => {
-  await make_instance()
-    .gate()
+test('happy', (t, fin) => {
+  happy(make_instance({ fin }), fin)
+})
+
+test('happy-doc', (t, fin) => {
+  happy(make_instance({ fin, doc: true }), fin)
+})
+
+function happy(si, fin) {
+  si.gate()
     .act(
       'role:member,add:member',
       {
@@ -27,8 +30,8 @@ lab.test('happy', async () => {
         tags: ['foo', 'bar'],
       },
       function (err, out) {
-        expect(out).exist()
-        expect(out).includes({
+        Assert.equal(err, null)
+        assert_member(out, {
           p: 'p0',
           c: 'c0',
           k: 'group',
@@ -41,46 +44,14 @@ lab.test('happy', async () => {
       'role:member,is:member',
       { parent: 'p0', child: 'c0', kind: 'group' },
       function (err, out) {
-        expect(out.member).exists()
+        Assert.equal(err, null)
+        Assert.ok(out.member)
+        fin()
       }
     )
-    .ready()
-})
+}
 
-lab.test('validate', async () => {
-  await make_instance({ validate: true })
-    .gate()
-    .act(
-      'role:member,add:member',
-      {
-        parent: 'p0',
-        child: 'c0',
-        kind: 'group',
-        code: 'admin',
-        tags: ['foo', 'bar'],
-      },
-      function (err, out) {
-        expect(out).exist()
-        expect(out).includes({
-          p: 'p0',
-          c: 'c0',
-          k: 'group',
-          d: 'admin',
-          t: ['foo', 'bar'],
-        })
-      }
-    )
-    .act(
-      'role:member,is:member',
-      { parent: 'p0', child: 'c0', kind: 'group' },
-      function (err, out) {
-        expect(out.member).exists()
-      }
-    )
-    .ready()
-})
-
-lab.test('no-dups', async () => {
+test('no-dups', async () => {
   var si = make_instance()
   var out = await si.post('role:member,add:member', {
     parent: 'p0',
@@ -90,8 +61,8 @@ lab.test('no-dups', async () => {
     tags: ['foo', 'bar'],
   })
 
-  expect(out).exist()
-  expect(out).includes({
+  Assert.ok(out)
+  assert_member(out, {
     p: 'p0',
     c: 'c0',
     k: 'group',
@@ -108,95 +79,99 @@ lab.test('no-dups', async () => {
     tags: ['zed'],
   })
 
-  expect(out).exist()
-  expect(out).includes({ p: 'p0', c: 'c0', k: 'group', d: 'admin', t: ['zed'] })
-  expect(out.id).equals(id)
+  Assert.ok(out)
+  assert_member(out, { p: 'p0', c: 'c0', k: 'group', d: 'admin', t: ['zed'] })
+  Assert.equal(out.id, id)
 })
 
-lab.test('list-children', async () => {
+test('list-children', async () => {
   var si = await make_data0(make_instance())
   var out
 
   out = await si.post('role:member,list:children')
-  expect(out.items).equal(['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6'])
+  Assert.deepEqual(out.items, ['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6'])
 
   out = await si.post('role:member,list:children,parent:p0')
-  expect(out.items).equal(['c0', 'c1', 'c2', 'c3'])
+  Assert.deepEqual(out.items, ['c0', 'c1', 'c2', 'c3'])
 
   out = await si.post('role:member,list:children,parent:p3')
-  expect(out.items).equal(['c5', 'c6'])
+  Assert.deepEqual(out.items, ['c5', 'c6'])
 
   out = await si.post('role:member,list:children,parent:p0,kind:k0')
-  expect(out.items).equal(['c0', 'c1', 'c2'])
+  Assert.deepEqual(out.items, ['c0', 'c1', 'c2'])
 
   out = await si.post('role:member,list:children,parent:p0,kind:k0,code:d0')
-  expect(out.items).equal(['c0', 'c1'])
+  Assert.deepEqual(out.items, ['c0', 'c1'])
 
   out = await si.post(
     'role:member,list:children,parent:p0,kind:k0,code:d0,as:child-id'
   )
-  expect(out.items).equal(['c0', 'c1'])
+  Assert.deepEqual(out.items, ['c0', 'c1'])
 
   out = await si.post(
     'role:member,list:children,parent:p0,kind:k0,code:d0,as:member-id'
   )
-  expect(out.items).equal(['m0', 'm1'])
+  Assert.deepEqual(out.items, ['m0', 'm1'])
 
   out = await si.post(
     'role:member,list:children,parent:p0,kind:k0,code:d0,as:member'
   )
-  expect(out.items.map((x) => x.id)).equal(['m0', 'm1'])
+  Assert.deepEqual(
+    out.items.map((x) => x.id),
+    ['m0', 'm1']
+  )
 
   out = await si.post(
     'role:member,list:children,parent:p0,kind:k0,code:d0,as:child'
   )
-  expect(out.items[0].toString()).equal('$-/-/bar;id=c0;{f2:100,f3:A}')
-  expect(out.items[1].toString()).equal('$-/-/bar;id=c1;{f2:101,f3:B}')
+  Assert.equal(out.items[0].toString(), '$-/-/bar;id=c0;{f2:100,f3:A}')
+  Assert.equal(out.items[1].toString(), '$-/-/bar;id=c1;{f2:101,f3:B}')
 
   // just get child ids
   out = await si.post('role:member,list:children,parent:p0,kind:k0,code:d0')
   //console.log(out)
-  expect(out).equal({ items: ['c0', 'c1'] })
+  Assert.deepEqual(out, { items: ['c0', 'c1'] })
 
-  try {
-    await si.post(
+  await Assert.rejects(
+    si.post(
       'role:member,list:children,parent:p0,kind:k0,code:d0,as:not-a-valid-thing'
-    )
-    Code.fail()
-  } catch (e) {
-    expect(e.code).equal('invalid_as')
-  }
+    ),
+    { code: 'invalid_as' }
+  )
 
   out = await si.post(
     'role:member,is:member,parent:p0,child:c0,as:child,fields:["f2"]'
   )
-  expect(out.q).equal({ p: 'p0', c: ['c0'] })
-  expect(out.member.toString()).equal(
+  Assert.deepEqual(out.q, { p: 'p0', c: ['c0'] })
+  Assert.equal(
+    out.member.toString(),
     '$-/sys/member;id=m0;{p:p0,c:c0,k:k0,d:d0,t:[t0],sv:0}'
   )
-  expect(out.child.toString()).equal('$-/-/bar;id=c0;{f2:100}')
+  Assert.equal(out.child.toString(), '$-/-/bar;id=c0;{f2:100}')
 
   // assume code is unique
   out = await si.post(
     'role:member,is:member,parent:p0,code:d0,as:child,fields:["f2"]'
   )
-  expect(out.q).equal({ p: 'p0', d: 'd0' })
-  expect(out.member.toString()).equal(
+  Assert.deepEqual(out.q, { p: 'p0', d: 'd0' })
+  Assert.equal(
+    out.member.toString(),
     '$-/sys/member;id=m0;{p:p0,c:c0,k:k0,d:d0,t:[t0],sv:0}'
   )
-  expect(out.child.toString()).equal('$-/-/bar;id=c0;{f2:100}')
+  Assert.equal(out.child.toString(), '$-/-/bar;id=c0;{f2:100}')
 
   // child and code
   out = await si.post(
     'role:member,is:member,parent:p0,child:c0,code:d0,as:child,fields:["f2"]'
   )
-  expect(out.member.toString()).equal(
+  Assert.equal(
+    out.member.toString(),
     '$-/sys/member;id=m0;{p:p0,c:c0,k:k0,d:d0,t:[t0],sv:0}'
   )
 
   // nothing can match this
   out = await si.post('role:member,is:member,parent:p0,as:child,fields:["f2"]')
-  expect(out).equal({
+  Assert.deepEqual(out, {
     q: { p: 'p0' },
     member: undefined,
     child: undefined,
@@ -209,69 +184,72 @@ lab.test('list-children', async () => {
     'role:member,is:member,parent:p3,children:["c4","c5","c6"]'
   )
   //console.log(out)
-  //expect(out.map(x => !!x.member)).equal([false, true, true])
-  expect(out.membership).equals({ c5: true, c6: true })
+  //Assert.equal(out.map(x => !!x.member), [false, true, true])
+  Assert.deepEqual(out.membership, { c5: true, c6: true })
 
   out = await si.post('role:member,list:children,parent:not-a-parent')
-  expect(out.items).equal([])
+  Assert.deepEqual(out.items, [])
 
   out = await si.post('role:member,list:children,parent:p0,kind:not-a-kind')
-  expect(out.items).equal([])
+  Assert.deepEqual(out.items, [])
 
   out = await si.post(
     'role:member,list:children,parent:p0,kind:k0,code:not-a-code'
   )
-  expect(out.items).equal([])
+  Assert.deepEqual(out.items, [])
 })
 
-lab.test('list-parents', async () => {
+test('list-parents', async () => {
   var si = await make_data0(make_instance())
   var out
 
   out = await si.post('role:member,list:parents')
-  expect(out.items).equal(['p0', 'p1', 'p2', 'p3'])
+  Assert.deepEqual(out.items, ['p0', 'p1', 'p2', 'p3'])
 
   out = await si.post('role:member,list:parents,child:c0')
-  expect(out.items).equal(['p0', 'p1'])
+  Assert.deepEqual(out.items, ['p0', 'p1'])
 
   out = await si.post('role:member,list:parents,child:c2')
-  expect(out.items).equal(['p0', 'p2'])
+  Assert.deepEqual(out.items, ['p0', 'p2'])
 
   out = await si.post('role:member,list:parents,child:c0,kind:k0')
-  expect(out.items).equal(['p0', 'p1'])
+  Assert.deepEqual(out.items, ['p0', 'p1'])
 
   out = await si.post('role:member,list:parents,child:c0,kind:k0,code:d0')
-  expect(out.items).equal(['p0', 'p1'])
+  Assert.deepEqual(out.items, ['p0', 'p1'])
 
   out = await si.post(
     'role:member,list:parents,child:c0,kind:k0,code:d0,as:parent-id'
   )
-  expect(out.items).equal(['p0', 'p1'])
+  Assert.deepEqual(out.items, ['p0', 'p1'])
 
   out = await si.post(
     'role:member,list:parents,child:c0,kind:k0,code:d0,as:member-id'
   )
-  expect(out.items).equal(['m0', 'm4'])
+  Assert.deepEqual(out.items, ['m0', 'm4'])
 
   out = await si.post(
     'role:member,list:parents,child:c0,kind:k0,code:d0,as:member'
   )
-  expect(out.items.map((x) => x.id)).equal(['m0', 'm4'])
+  Assert.deepEqual(
+    out.items.map((x) => x.id),
+    ['m0', 'm4']
+  )
 
   out = await si.post(
     'role:member,list:parents,child:c0,kind:k0,code:d0,as:parent'
   )
-  expect(out.items[0].toString()).equal('$-/-/foo;id=p0;{f0:0,f1:a}')
-  expect(out.items[1].toString()).equal('$-/-/foo;id=p1;{f0:1,f1:b}')
+  Assert.equal(out.items[0].toString(), '$-/-/foo;id=p0;{f0:0,f1:a}')
+  Assert.equal(out.items[1].toString(), '$-/-/foo;id=p1;{f0:1,f1:b}')
 
   out = await si.post('role:member,list:all,kind:k0,code:d0')
-  expect(out.items.length).equal(4)
+  Assert.equal(out.items.length, 4)
   //console.log(out)
 })
 
 // TODO: mem-store needs to support fields$
 // TODO: add to standard entity tests
-lab.test('fields', async () => {
+test('fields', async () => {
   var si = await make_data0(make_instance())
   var out
 
@@ -279,35 +257,32 @@ lab.test('fields', async () => {
     'role:member,list:children,parent:p0,kind:k0,code:d0,as:child',
     { fields: ['f2'] }
   )
-  expect(out.items[0].toString()).equal('$-/-/bar;id=c0;{f2:100}')
-  expect(out.items[1].toString()).equal('$-/-/bar;id=c1;{f2:101}')
+  Assert.equal(out.items[0].toString(), '$-/-/bar;id=c0;{f2:100}')
+  Assert.equal(out.items[1].toString(), '$-/-/bar;id=c1;{f2:101}')
 
   out = await si.post(
     'role:member,list:parents,child:c0,kind:k0,code:d0,as:parent',
     { fields: ['f1'] }
   )
-  expect(out.items[0].toString()).equal('$-/-/foo;id=p0;{f1:a}')
-  expect(out.items[1].toString()).equal('$-/-/foo;id=p1;{f1:b}')
+  Assert.equal(out.items[0].toString(), '$-/-/foo;id=p0;{f1:a}')
+  Assert.equal(out.items[1].toString(), '$-/-/foo;id=p1;{f1:b}')
 })
 
-lab.test('bad-update', async () => {
-  const si = make_instance({ validate: true })
-  si.quiet && si.quiet()
+test('bad-update', async () => {
+  const si = make_instance().quiet()
 
-  try {
-    await si.post('role:member,add:member', {
+  await Assert.rejects(
+    si.post('role:member,add:member', {
       id: 'm0',
       parent: 'p0',
       child: 'c0',
-    })
-    Code.fail('should-not-pass')
-  } catch (e) {
-    expect(e.code).equal('act_invalid_msg')
-  }
+    }),
+    { code: 'act_invalid_msg' }
+  )
 })
 
-lab.test('update', async () => {
-  const si = make_instance({ validate: true })
+test('update', async () => {
+  const si = make_instance()
 
   const m0 = await si.post('role:member,add:member', {
     id: 'm0',
@@ -318,8 +293,8 @@ lab.test('update', async () => {
     tags: ['t0'],
   })
 
-  expect(m0.d).equals('d0')
-  expect(m0.t).equals(['t0'])
+  Assert.equal(m0.d, 'd0')
+  Assert.deepEqual(m0.t, ['t0'])
 
   const m0x = await si.post('role:member,update:member', {
     id: m0.id,
@@ -327,11 +302,11 @@ lab.test('update', async () => {
     tags: ['t0x'],
   })
 
-  expect(m0x.d).equals('d0x')
-  expect(m0x.t).equals(['t0x'])
-  expect(m0x.p).equals('p0')
-  expect(m0x.c).equals('c0')
-  expect(m0x.k).equals('k0')
+  Assert.equal(m0x.d, 'd0x')
+  Assert.deepEqual(m0x.t, ['t0x'])
+  Assert.equal(m0x.p, 'p0')
+  Assert.equal(m0x.c, 'c0')
+  Assert.equal(m0x.k, 'k0')
 
   const m0x2 = await si.post('role:member,update:member', {
     id: m0.id,
@@ -340,24 +315,24 @@ lab.test('update', async () => {
     kind: 'k1',
   })
 
-  expect(m0x2.d).equals('d0x')
-  expect(m0x2.t).equals(['t0x'])
-  expect(m0x2.p).equals('p1')
-  expect(m0x2.c).equals('c1')
-  expect(m0x2.k).equals('k1')
+  Assert.equal(m0x2.d, 'd0x')
+  Assert.deepEqual(m0x2.t, ['t0x'])
+  Assert.equal(m0x2.p, 'p1')
+  Assert.equal(m0x2.c, 'c1')
+  Assert.equal(m0x2.k, 'k1')
 
   var rmlist = await si.post('role:member,remove:member', { id: m0.id })
-  expect(rmlist.items[0].id).equals(m0.id)
+  Assert.equal(rmlist.items[0].id, m0.id)
 
   rmlist = await si.post('role:member,remove:member', { id: m0.id })
-  expect(rmlist.items.length).equals(0)
+  Assert.equal(rmlist.items.length, 0)
 
   const m0xr = await si.post('role:member,update:member', { id: m0.id })
 
-  expect(m0xr).not.exist()
+  Assert.equal(m0xr, null)
 })
 
-lab.test('remove', async () => {
+test('remove', async () => {
   const si = make_instance()
 
   const m0 = await si.post('role:member,add:member', {
@@ -368,7 +343,7 @@ lab.test('remove', async () => {
     code: 'd0',
     tags: ['a', 'b'],
   })
-  expect(m0.data$()).equal({
+  Assert.deepEqual(m0.data$(), {
     entity$: { zone: undefined, base: 'sys', name: 'member' },
     p: 'p0',
     c: 'c0',
@@ -386,7 +361,7 @@ lab.test('remove', async () => {
     kind: 'k0',
     code: 'd0',
   })
-  expect(m1.data$()).equal({
+  Assert.deepEqual(m1.data$(), {
     entity$: { zone: undefined, base: 'sys', name: 'member' },
     p: 'p0',
     c: 'c1',
@@ -397,20 +372,20 @@ lab.test('remove', async () => {
   })
 
   var list = await si.post('role:member,list:children,parent:p0')
-  expect(list.items).equal(['c0', 'c1'])
+  Assert.deepEqual(list.items, ['c0', 'c1'])
 
   // noop
   await si.post('role:member,remove:member,child:c0')
-  expect(list.items).equal(['c0', 'c1'])
+  Assert.deepEqual(list.items, ['c0', 'c1'])
 
   // noop
   await si.post('role:member,remove:member,kind:k0')
-  expect(list.items).equal(['c0', 'c1'])
+  Assert.deepEqual(list.items, ['c0', 'c1'])
 
   await si.post('role:member,remove:member,child:c0,kind:k0')
 
   list = await si.post('role:member,list:children,parent:p0')
-  expect(list.items).equal(['c1'])
+  Assert.deepEqual(list.items, ['c1'])
 
   // multiple parents, specific code
 
@@ -437,43 +412,43 @@ lab.test('remove', async () => {
   })
 
   list = await si.post('role:member,list:parents,child:c2,kind:k1,code:d1')
-  expect(list.items).equal(['p1', 'p2'])
+  Assert.deepEqual(list.items, ['p1', 'p2'])
 
   await si.post('role:member,remove:member,child:c2,kind:k1,code:d1')
 
   list = await si.post('role:member,list:children,parent:p1')
-  expect(list.items).equal([])
+  Assert.deepEqual(list.items, [])
 
   list = await si.post('role:member,list:children,parent:p2')
-  expect(list.items).equal([])
+  Assert.deepEqual(list.items, [])
 
   // won't delete if not enough info
 
   list = await si.post('role:member,list:children,parent:p3')
-  expect(list.items).equal(['c3'])
+  Assert.deepEqual(list.items, ['c3'])
 
   await si.post(
     'role:member,remove:member,parent:p3,child:not-c3,kind:k1,code:d1'
   )
 
   list = await si.post('role:member,list:children,parent:p3')
-  expect(list.items).equal(['c3'])
+  Assert.deepEqual(list.items, ['c3'])
 
   await si.post('role:member,remove:member,parent:p3,kind:k1,code:d1')
 
   list = await si.post('role:member,list:children,parent:p3')
-  expect(list.items).equal(['c3'])
+  Assert.deepEqual(list.items, ['c3'])
 })
 
-lab.test('kinds', async () => {
-  var si = await make_instance({ validate: true })
+test('kinds', async () => {
+  var si = await make_instance()
   var out
 
   out = await si.post('role:member,add:kinds', {
     kinds: { ak0: { p: 'p0', c: 'c0' }, ak1: { p: 'p0', c: 'c1' } },
   })
-  expect(out).exist()
-  expect(out).includes({
+  Assert.ok(out)
+  Assert.deepEqual(out, {
     kinds: {
       k0: { p: 'foo', c: 'bar' },
       k1: { p: 'foo', c: 'zed' },
@@ -483,8 +458,8 @@ lab.test('kinds', async () => {
   })
 
   out = await si.post('role:member,get:kinds')
-  expect(out).exist()
-  expect(out).includes({
+  Assert.ok(out)
+  Assert.deepEqual(out, {
     kinds: {
       k0: { p: 'foo', c: 'bar' },
       k1: { p: 'foo', c: 'zed' },
@@ -493,36 +468,212 @@ lab.test('kinds', async () => {
     },
   })
 
-  try {
-    si.quiet()
-    await si.post('role:member,add:kinds', {
+  si.quiet()
+  await Assert.rejects(
+    si.post('role:member,add:kinds', {
       kinds: { k2: {} },
-    })
-    Code.fail('should-not-pass')
-  } catch (e) {
-    expect(e.message).equals(
-      "seneca: Action add:kinds,role:member received an invalid message; \"kinds.k2.p\" is required; message content was: { kinds: { k2: {} }, role: 'member', add: 'kinds' }."
-    )
-  }
+    }),
+    (e) => {
+      Assert.equal(e.code, 'act_invalid_msg')
+      Assert.equal(e.details.pattern, 'add:kinds,role:member')
+      Assert.deepEqual(invalid_paths(e), ['kinds.k2.p', 'kinds.k2.c'])
+      return true
+    }
+  )
 })
 
-lab.test('intern', async () => {
-  expect(Plugin.intern).exists()
+// Each message parameter rule. Seneca checks them without any other plugin.
+test('rules', async () => {
+  const si = await make_data0(make_instance())
+  si.quiet()
 
-  expect(await Plugin.intern.load_items(null, null, [])).equals([])
+  const field_rules = {
+    parent: 'string',
+    child: 'string',
+    kind: 'string',
+    code: 'string',
+    tags: 'strings',
+  }
 
-  expect(Plugin.intern.is_single_member({})).false()
-  expect(Plugin.intern.is_single_member({ children: [] })).false()
-  expect(Plugin.intern.is_single_member({ child: 1 })).true()
-  expect(Plugin.intern.is_single_member({ code: 2 })).true()
-  expect(Plugin.intern.is_single_member({ child: 1, code: 2 })).true()
+  const kind_def = { p: 'foo', c: 'bar' }
 
-  expect(Plugin.intern.is_single_remove({})).false()
-  expect(Plugin.intern.is_single_remove({ children: [] })).false()
-  expect(Plugin.intern.is_single_remove({ child: 1 })).true()
-  expect(Plugin.intern.is_single_remove({ code: 2 })).true()
-  expect(Plugin.intern.is_single_remove({ child: 1, code: 2 })).true()
-  expect(Plugin.intern.is_single_remove({ id: 'id0' })).true()
+  const specs = [
+    {
+      pattern: 'role:member,add:member',
+      base: { parent: 'p9', child: 'c9', kind: 'k9' },
+      required: ['parent', 'kind'],
+      rules: { ...field_rules, children: 'strings' },
+    },
+    {
+      pattern: 'role:member,is:member',
+      base: { parent: 'p0' },
+      required: ['parent'],
+      rules: field_rules,
+    },
+    {
+      pattern: 'role:member,remove:member',
+      base: {},
+      required: [],
+      rules: { ...field_rules, id: 'string' },
+    },
+    {
+      pattern: 'role:member,update:member',
+      base: { id: 'not-an-id' },
+      required: ['id'],
+      rules: { ...field_rules, id: 'string' },
+    },
+    {
+      pattern: 'role:member,list:children',
+      base: {},
+      required: [],
+      rules: field_rules,
+    },
+    {
+      pattern: 'role:member,list:parents',
+      base: {},
+      required: [],
+      rules: field_rules,
+    },
+    {
+      pattern: 'role:member,add:kinds',
+      base: {},
+      required: [],
+      rules: { kinds: 'kinds' },
+    },
+  ]
+
+  const good = {
+    string: ['x9'],
+    strings: [[], ['x9'], ['x9', 'y9']],
+    kinds: [{}, { k9: kind_def }],
+  }
+
+  const bad = {
+    string: [1, true, null, '', {}, []],
+    strings: ['x9', null, {}, [1], [''], ['x9', null]],
+    kinds: [
+      'x9',
+      null,
+      { k9: null },
+      { k9: 'x9' },
+      { k9: { p: 'foo' } },
+      { k9: { c: 'bar' } },
+      { k9: { ...kind_def, p: 1 } },
+      { k9: { ...kind_def, c: '' } },
+      { k9: { ...kind_def, x: 1 } },
+      { k8: kind_def, k9: {} },
+    ],
+  }
+
+  async function valid(pattern, msg) {
+    await si.post(pattern, msg)
+  }
+
+  async function invalid(pattern, msg, param) {
+    const desc = pattern + ' ' + JSON.stringify(msg)
+    await Assert.rejects(
+      si.post(pattern, msg),
+      (e) => {
+        Assert.equal(e.code, 'act_invalid_msg', desc)
+        for (const path of invalid_paths(e)) {
+          Assert.equal(path.split('.')[0], param, desc)
+        }
+        return true
+      },
+      desc
+    )
+  }
+
+  for (const { pattern, base, required, rules } of specs) {
+    await valid(pattern, base)
+
+    // An undefined parameter is the same as a missing one, and parameters
+    // without a rule are allowed.
+    for (const param of Object.keys(rules)) {
+      if (!required.includes(param)) {
+        await valid(pattern, { ...base, [param]: undefined })
+      }
+    }
+    await valid(pattern, { ...base, other: { x: 1 } })
+
+    for (const param of required) {
+      const { [param]: _, ...msg } = base
+      await invalid(pattern, msg, param)
+      await invalid(pattern, { ...base, [param]: undefined }, param)
+    }
+
+    for (const [param, type] of Object.entries(rules)) {
+      for (const value of good[type]) {
+        await valid(pattern, { ...base, [param]: value })
+      }
+      for (const value of bad[type]) {
+        await invalid(pattern, { ...base, [param]: value }, param)
+      }
+    }
+  }
+
+  // These messages have no rules.
+  await valid('role:member,get:kinds', { parent: 1 })
+  await valid('role:member,list:all', { tags: 1 })
+})
+
+test('remove-items', async () => {
+  const si = await make_data0(make_instance())
+
+  // Every removed member, for one child and for many.
+  let out = await si.post('role:member,remove:member,child:c0,kind:k0')
+  Assert.deepEqual(
+    out.items.map((x) => x.id),
+    ['m0', 'm4']
+  )
+
+  out = await si.post('role:member,remove:member,kind:k0', {
+    children: ['c1', 'c4', 'not-a-child'],
+  })
+  Assert.deepEqual(
+    out.map((x) => x.items.map((x) => x.id)),
+    [['m1'], ['m5'], []]
+  )
+
+  out = await si.post('role:member,list:all,kind:k0')
+  Assert.deepEqual(
+    out.items.map((x) => x.id),
+    ['m2']
+  )
+})
+
+test('doc', async () => {
+  const si = make_instance({ doc: true })
+  await si.ready()
+
+  // The function names in member-doc.js are those of the actions.
+  Assert.equal(
+    si.find('role:member,add:kinds').desc,
+    'Add parent and child entity types.'
+  )
+  Assert.equal(
+    si.find('role:member,add:member').desc,
+    'Add child (id) to parent (id) under relationship `kind` (idempotent).'
+  )
+})
+
+test('intern', async () => {
+  Assert.ok(Plugin.intern)
+
+  Assert.deepEqual(await Plugin.intern.load_items(null, null, []), [])
+
+  Assert.equal(Plugin.intern.is_single_member({}), false)
+  Assert.equal(Plugin.intern.is_single_member({ children: [] }), false)
+  Assert.equal(Plugin.intern.is_single_member({ child: 1 }), true)
+  Assert.equal(Plugin.intern.is_single_member({ code: 2 }), true)
+  Assert.equal(Plugin.intern.is_single_member({ child: 1, code: 2 }), true)
+
+  Assert.equal(Plugin.intern.is_single_remove({}), false)
+  Assert.equal(Plugin.intern.is_single_remove({ children: [] }), false)
+  Assert.equal(Plugin.intern.is_single_remove({ child: 1 }), true)
+  Assert.equal(Plugin.intern.is_single_remove({ code: 2 }), true)
+  Assert.equal(Plugin.intern.is_single_remove({ child: 1, code: 2 }), true)
+  Assert.equal(Plugin.intern.is_single_remove({ id: 'id0' }), true)
 })
 
 async function make_data0(si) {
@@ -611,36 +762,49 @@ async function make_data0(si) {
     code: 'd4',
     tags: ['t4', 't5'],
   })
-  expect(ma0.length).equals(2)
+  Assert.equal(ma0.length, 2)
 
-  expect(
+  Assert.equal(
     await si.post('role:member,add:member', {
       parent: '~',
       kind: '~',
       code: '~',
-    })
-  ).equal(null)
+    }),
+    null
+  )
 
-  expect(m0).exists()
-  expect(m1).exists()
-  expect(m2).exists()
-  expect(m3).exists()
-  expect(m4).exists()
-  expect(m5).exists()
-  expect(m6).exists()
+  Assert.ok(m0)
+  Assert.ok(m1)
+  Assert.ok(m2)
+  Assert.ok(m3)
+  Assert.ok(m4)
+  Assert.ok(m5)
+  Assert.ok(m6)
 
   return si
 }
 
+// Checks the fields of a sys/member entity that are named in `fields`.
+function assert_member(member, fields) {
+  for (const name of Object.keys(fields)) {
+    Assert.deepEqual(member[name], fields[name], name)
+  }
+}
+
+// The parameters that validation rejected.
+function invalid_paths(err) {
+  return err.details.props.map((prop) => prop.path)
+}
+
 function make_instance(flags) {
   flags = flags || {}
-  var si = Seneca().test().use('promisify')
+  var si = Seneca().test(flags.fin)
 
-  if (flags.validate) {
-    si.use('seneca-doc').use('seneca-joi')
+  if (flags.doc) {
+    si.use('@seneca/doc')
   }
 
-  return si.use('entity').use('..', {
+  return si.use('@seneca/entity').use('..', {
     kinds: {
       k0: {
         p: 'foo',

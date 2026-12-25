@@ -4,9 +4,7 @@
 
 # seneca-member
 [![npm version][npm-badge]][npm-url]
-[![Build Status][travis-badge]][travis-url]
-[![Coverage Status][coveralls-badge]][coveralls-url]
-[![Dependency Status][david-badge]][david-url]
+[![build][build-badge]][build-url]
 [![Gitter][gitter-badge]][gitter-url]
 
 
@@ -16,37 +14,65 @@ NOTE: requires underlying entity store to support "value array" queries.
 ## Install
 
 ```sh
-$ npm install seneca-promisify seneca-member
+npm install seneca@^4 @seneca/entity seneca-member
 ```
+
+Version 2 needs Seneca 4 and Node.js 24 or later. It stores the
+memberships with the
+[@seneca/entity](https://www.npmjs.com/package/@seneca/entity) plugin
+(version 29 or later), as `sys/member` entities. With Seneca 3, use
+`seneca-member@1`.
 
 
 ## Quick Example
 
-```
+```js
 const Seneca = require('seneca')
 
 Seneca()
-    .use('member')
-    .act({
+  .use('@seneca/entity')
+  .use('seneca-member')
+  .act(
+    {
       role: 'member',
-      cmd: 'add',
-      parent:'p001', 
-      child:'c001', 
-      kind:'group', 
-      code:'admin', 
-      tags:['foo','bar']
+      add: 'member',
+      parent: 'p001',
+      child: 'c001',
+      kind: 'group',
+      code: 'admin',
+      tags: ['foo', 'bar']
     },
-    function(err, out) {
+    function (err, out) {
+      if (err) return console.error(err)
       console.log(out)
-    })
+
+      this.act('role:member,list:children,parent:p001', function (err, out) {
+        if (err) return console.error(err)
+        console.log(out.items) // [ 'c001' ]
+      })
+    }
+  )
 ```
 
 
 ## Usage
 
-* For message validation,
-  load [seneca-doc](github.com/voxgig/seneca-doc)
-  and [seneca-joi](github.com/voxgig/seneca-joi)
+* The parameters of each message are validated. A message with a missing
+  or invalid parameter fails with the error code `act_invalid_msg`, and
+  `err.details.props` lists the invalid parameters. The rules are listed
+  under [Action Descriptions](#action-descriptions).
+* The `kinds` option, or the `role:member,add:kinds` message, names the
+  parent (`p`) and child (`c`) entities of each kind of membership. They
+  are needed to list the entities themselves, with `as: 'parent'` or
+  `as: 'child'`:
+
+```js
+seneca.use('seneca-member', {
+  kinds: {
+    group: { p: 'sys/group', c: 'sys/user' }
+  }
+})
+```
 
 
 
@@ -55,14 +81,14 @@ Seneca()
 
 ## Action Patterns
 
-* [add:kinds,role:member](#-addkindsrolemember-)
-* [add:member,role:member](#-addmemberrolemember-)
-* [get:kinds,role:member](#-getkindsrolemember-)
-* [is:member,role:member](#-ismemberrolemember-)
-* [list:children,role:member](#-listchildrenrolemember-)
-* [list:parents,role:member](#-listparentsrolemember-)
-* [list:all,role:member](#-listallrolemember-)
-* [remove:member,role:member](#-removememberrolemember-)
+* [role:member,add:kinds](#-rolememberaddkinds-)
+* [role:member,add:member](#-rolememberaddmember-)
+* [role:member,get:kinds](#-rolemembergetkinds-)
+* [role:member,is:member](#-rolememberismember-)
+* [role:member,list:all](#-rolememberlistall-)
+* [role:member,list:children](#-rolememberlistchildren-)
+* [role:member,list:parents](#-rolememberlistparents-)
+* [role:member,remove:member](#-rolememberremovemember-)
 * [role:member,update:member](#-rolememberupdatemember-)
 
 
@@ -73,95 +99,117 @@ Seneca()
 
 ## Action Descriptions
 
-### &laquo; `add:kinds,role:member` &raquo;
+### &laquo; `role:member,add:kinds` &raquo;
 
 Add parent and child entity types.
 
 
+
 #### Parameters
 
 
-* _kinds_ : object
+* __kinds__ : _object_ (optional)
 
 
 ----------
-### &laquo; `add:member,role:member` &raquo;
+### &laquo; `role:member,add:member` &raquo;
 
 Add child (id) to parent (id) under relationship `kind` (idempotent).
 
 
+
 #### Parameters
 
 
-* _parent_ : string <i><small>{presence:required}</small></i>
- : Parent entity identifier.
-* _child_ : string
- : Child entity identifier.
-* _kind_ : string <i><small>{presence:required}</small></i>
-* _code_ : string
-* _tags_ : array
-* _children_ : array
- : Child entity identifiers (optional).
+* __parent__ : _string_ : Parent entity identifier.
+* __child__ : _string_ (optional) : Child entity identifier.
+* __kind__ : _string_
+* __code__ : _string_ (optional)
+* __tags__ : _array_ (optional)
+* __children__ : _array_ (optional) : Child entity identifiers (optional).
 
 
 ----------
-### &laquo; `get:kinds,role:member` &raquo;
+### &laquo; `role:member,get:kinds` &raquo;
 
 No description provided.
 
 
 
 ----------
-### &laquo; `is:member,role:member` &raquo;
+### &laquo; `role:member,is:member` &raquo;
 
 No description provided.
 
-
-
-----------
-### &laquo; `list:children,role:member` &raquo;
-
-No description provided.
 
 
 #### Parameters
 
 
-* _parent_ : string
-* _child_ : string
-* _kind_ : string
-* _code_ : string
-* _tags_ : array
+* __parent__ : _string_ : Parent entity identifier.
+* __child__ : _string_ (optional) : Child entity identifier.
+* __kind__ : _string_ (optional)
+* __code__ : _string_ (optional)
+* __tags__ : _array_ (optional)
 
 
 ----------
-### &laquo; `list:parents,role:member` &raquo;
+### &laquo; `role:member,list:all` &raquo;
 
 No description provided.
+
+
+
+----------
+### &laquo; `role:member,list:children` &raquo;
+
+No description provided.
+
 
 
 #### Parameters
 
 
-* _parent_ : string
-* _child_ : string
-* _kind_ : string
-* _code_ : string
-* _tags_ : array
+* __parent__ : _string_ (optional) : Parent entity identifier.
+* __child__ : _string_ (optional) : Child entity identifier.
+* __kind__ : _string_ (optional)
+* __code__ : _string_ (optional)
+* __tags__ : _array_ (optional)
 
 
 ----------
-### &laquo; `list:all,role:member` &raquo;
+### &laquo; `role:member,list:parents` &raquo;
 
 No description provided.
 
 
 
+#### Parameters
+
+
+* __parent__ : _string_ (optional) : Parent entity identifier.
+* __child__ : _string_ (optional) : Child entity identifier.
+* __kind__ : _string_ (optional)
+* __code__ : _string_ (optional)
+* __tags__ : _array_ (optional)
+
+
 ----------
-### &laquo; `remove:member,role:member` &raquo;
+### &laquo; `role:member,remove:member` &raquo;
 
 No description provided.
 
+
+
+#### Parameters
+
+
+* __parent__ : _string_ (optional) : Parent entity identifier.
+* __child__ : _string_ (optional) : Child entity identifier.
+* __kind__ : _string_ (optional)
+* __code__ : _string_ (optional)
+* __tags__ : _array_ (optional)
+* __id__ : _string_ (optional)
 
 
 ----------
@@ -170,17 +218,16 @@ No description provided.
 No description provided.
 
 
+
 #### Parameters
 
 
-* _parent_ : string
- : Parent entity identifier.
-* _child_ : string
- : Child entity identifier.
-* _kind_ : string
-* _code_ : string
-* _tags_ : array
-* _id_ : string <i><small>{presence:required}</small></i>
+* __parent__ : _string_ (optional) : Parent entity identifier.
+* __child__ : _string_ (optional) : Child entity identifier.
+* __kind__ : _string_ (optional)
+* __code__ : _string_ (optional)
+* __tags__ : _array_ (optional)
+* __id__ : _string_
 
 
 ----------
@@ -192,19 +239,15 @@ No description provided.
 
 ## License
 
-Copyright (c) 2019-2020, Richard Rodger and other contributors.
+Copyright (c) 2019-2026, Richard Rodger and other contributors.
 Licensed under [MIT][].
 
 [MIT]: ./LICENSE
 [Seneca.js]: https://www.npmjs.com/package/seneca
-[travis-badge]: https://travis-ci.org/senecajs/seneca-member.svg
-[travis-url]: https://travis-ci.org/senecajs/seneca-member
-[npm-badge]: https://img.shields.io/npm/v/@seneca/member.svg
-[npm-url]: https://npmjs.com/package/@seneca/member
-[david-badge]: https://david-dm.org/senecajs/seneca-member.svg
-[david-url]: https://david-dm.org/senecajs/seneca-member
+[npm-badge]: https://img.shields.io/npm/v/seneca-member.svg
+[npm-url]: https://npmjs.com/package/seneca-member
+[build-badge]: https://github.com/senecajs/seneca-member/actions/workflows/build.yml/badge.svg
+[build-url]: https://github.com/senecajs/seneca-member/actions/workflows/build.yml
 [gitter-badge]: https://badges.gitter.im/Join%20Chat.svg
 [gitter-url]: https://gitter.im/senecajs/seneca
-[coveralls-badge]: https://coveralls.io/repos/github/senecajs/seneca-member/badge.svg?branch=master
-[coveralls-url]: https://coveralls.io/github/senecajs/seneca-member?branch=master
 [Senecajs org]: https://github.com/senecajs/

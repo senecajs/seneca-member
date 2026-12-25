@@ -1,12 +1,8 @@
-/* Copyright (c) 2018-2020 voxgig and other contributors, MIT License */
+/* Copyright (c) 2018-2026 voxgig and other contributors, MIT License */
 'use strict'
 
 // TODO: ensure tags don't get obliterated
 // TODO: check kind has been defined
-
-// const Util = require('util')
-
-const Joi = require('@hapi/joi')
 
 // Semantic Version of sys/member entities
 const SYS_MEMBER_SV = 0
@@ -24,29 +20,27 @@ member.errors = {
 
 function member(options) {
   const seneca = this
+  const rules = intern.make_rules(seneca.valid)
 
   function define_patterns() {
     seneca
-      .message('role:member,add:kinds', add_kinds)
+      .message('role:member,add:kinds', rules.add_kinds, add_kinds)
       .message('role:member,get:kinds', get_kinds)
-      .message('role:member,add:member', intern.make_multi(add_member))
-      .message('role:member,is:member', is_member)
+      .message(
+        'role:member,add:member',
+        rules.add_member,
+        intern.make_multi(add_member)
+      )
+      .message('role:member,is:member', rules.is_member, is_member)
       .message(
         'role:member,remove:member',
+        rules.remove_member,
         intern.make_multi(remove_member, intern.is_single_remove)
       )
-      .message('role:member,update:member', update_member)
-      .message('role:member,list:children', list_children)
-      .message('role:member,list:parents', list_parents)
+      .message('role:member,update:member', rules.update_member, update_member)
+      .message('role:member,list:children', rules.list_children, list_children)
+      .message('role:member,list:parents', rules.list_parents, list_parents)
       .message('role:member,list:all', list_all)
-  }
-
-  const validate_member = {
-    parent: Joi.string(),
-    child: Joi.string(),
-    kind: Joi.string(),
-    code: Joi.string(),
-    tags: Joi.array().items(Joi.string()),
   }
 
   async function add_kinds(msg) {
@@ -172,7 +166,7 @@ function member(options) {
       const found = await member_ent.list$(q)
 
       for (var i = 0; i < found.length; i++) {
-        list.push(found)
+        list.push(found[i])
         await found[i].remove$()
       }
     }
@@ -199,13 +193,9 @@ function member(options) {
     return member
   }
 
-  list_children.validate = Object.assign({}, validate_member, {})
-
   async function list_children(msg) {
     return build_list(this, msg, 'c')
   }
-
-  list_parents.validate = Object.assign({}, validate_member, {})
 
   async function list_parents(msg) {
     return build_list(this, msg, 'p')
@@ -279,6 +269,55 @@ function member(options) {
 }
 
 const intern = (module.exports.intern = {
+  // The rules for the parameters of each message. Seneca validates a message
+  // with them before the action runs, and rejects an invalid message with
+  // act_invalid_msg. Parameters without a rule are allowed.
+  make_rules: function ({ Child, Required, Skip }) {
+    const parent = 'Parent entity identifier.'
+    const child = 'Child entity identifier.'
+
+    const member = () => ({
+      parent: Skip(String).Describe(parent),
+      child: Skip(String).Describe(child),
+      kind: Skip(String),
+      code: Skip(String),
+      tags: Skip([String]),
+    })
+
+    return {
+      add_kinds: {
+        kinds: Skip(Child({ p: String, c: String })),
+      },
+
+      add_member: {
+        ...member(),
+        parent: Required(String).Describe(parent),
+        children: Skip([String]).Describe(
+          'Child entity identifiers (optional).'
+        ),
+        kind: Required(String),
+      },
+
+      is_member: {
+        ...member(),
+        parent: Required(String).Describe(parent),
+      },
+
+      remove_member: {
+        ...member(),
+        id: Skip(String),
+      },
+
+      update_member: {
+        ...member(),
+        id: Required(String),
+      },
+
+      list_children: member(),
+      list_parents: member(),
+    }
+  },
+
   load_items: async function (seneca, options, list, msg, type) {
     var out = []
 
